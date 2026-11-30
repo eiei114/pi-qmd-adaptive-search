@@ -26,6 +26,25 @@ function parseArgs(argv) {
   return out;
 }
 
+const FEEDBACK_RATINGS = ['good', 'bad'];
+
+function describeFlagValue(value) {
+  if (value === true) return 'no value';
+  if (typeof value === 'string') return `"${value}"`;
+  return String(value);
+}
+
+function feedbackRating(value) {
+  if (value === undefined) return 'good';
+  const rating = typeof value === 'string' ? value.trim() : '';
+  if (!FEEDBACK_RATINGS.includes(rating)) {
+    throw new Error(
+      `--rating must be good or bad (got ${describeFlagValue(value)}); omit --rating to keep the default "good"`
+    );
+  }
+  return rating;
+}
+
 function printJson(value) {
   console.log(JSON.stringify(value, null, 2));
 }
@@ -103,7 +122,8 @@ async function runCli(argv) {
     if (selectedPaths.length === 0) {
       throw new Error('--selected is required; pass at least one path (e.g. --selected docs/Guide.md)');
     }
-    return printJson(recordFeedback({ selectedPaths, rating: args.rating || 'good', force: !!args.force }));
+    const rating = feedbackRating(args.rating);
+    return printJson(recordFeedback({ selectedPaths, rating, force: !!args.force }));
   }
   if (command === 'review' || command === '/qmd-adaptive-review') {
     if (args.approve) return printJson(approveSuggestions());
@@ -132,4 +152,4 @@ async function runCli(argv) {
   throw new Error(`Unknown command: ${command}`);
 }
 
-export { runCli, parseArgs, help, helpText };
+export { runCli, parseArgs, help, helpText, feedbackRating };

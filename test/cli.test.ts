@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, helpText } from '../src/cli.js';
+import { parseArgs, helpText, feedbackRating } from '../src/cli.js';
 import { packageVersion } from '../src/package-version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -247,6 +247,102 @@ for (const selectionArgs of [
     assert.deepEqual(result.selectedPaths, ['docs/One.md', 'docs/Two.md']);
   });
 }
+
+for (const [label, ratingArgs] of [
+  ['valueless', ['--rating']],
+  ['empty', ['--rating', '']],
+  ['whitespace-only', ['--rating', '   ']],
+  ['unsupported', ['--rating', 'great']],
+  ['different-case', ['--rating', 'Good']]
+] as const) {
+  test(`CLI rejects ${label} --rating without recording feedback`, (t) => {
+    const root = tempDir('feedback-rating');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    const { stdout, stderr, status } = spawnCli(
+      ['feedback', '--selected', 'docs/Guide.md', '--force', ...ratingArgs],
+      { cwd: root, env: { PATH: root, Path: root } }
+    );
+
+    assert.equal(status, 1);
+    assert.match(stderr, /--rating must be good or bad/);
+    assert.match(stderr, /omit --rating to keep the default "good"/);
+    assert.equal(stdout, '');
+    assert.deepEqual(fs.readdirSync(root), []);
+  });
+}
+
+test('CLI feedback defaults the rating to good when --rating is absent', (t) => {
+  const root = tempDir('feedback-rating-default');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const { stdout, status, stderr } = spawnCli(
+    ['feedback', '--selected', 'docs/Guide.md', '--force'],
+    { cwd: root, env: { PATH: root, Path: root } }
+  );
+
+  assert.equal(status, 0, stderr);
+  assert.equal(JSON.parse(stdout).selectedPaths.length, 1);
+  const pending = fs.readFileSync(path.join(root, '.qmd-adaptive-search', 'local', 'pending-suggestions.jsonl'), 'utf8')
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].type, 'positive-feedback');
+  assert.equal(pending[0].rating, 'good');
+});
+
+test('CLI feedback keeps explicit --rating bad and skips learned boosts', (t) => {
+  const root = tempDir('feedback-rating-bad');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const { stdout, status, stderr } = spawnCli(
+    ['feedback', '--selected', 'docs/Guide.md', '--rating', 'bad', '--force'],
+    { cwd: root, env: { PATH: root, Path: root } }
+  );
+
+  assert.equal(status, 0, stderr);
+  assert.equal(JSON.parse(stdout).selectedPaths.length, 1);
+  const localDir = path.join(root, '.qmd-adaptive-search', 'local');
+  const pending = fs.readFileSync(path.join(localDir, 'pending-suggestions.jsonl'), 'utf8')
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].type, 'negative-feedback');
+  assert.equal(pending[0].rating, 'bad');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(localDir, 'learned-boosts.json'), 'utf8')).boosts, {});
+});
+
+test('CLI qmd_search_feedback rejects an unsupported --rating through the alias', (t) => {
+  const root = tempDir('feedback-rating-alias');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const { stdout, stderr, status } = spawnCli(
+    ['qmd_search_feedback', '--selectedPath', 'docs/Guide.md', '--rating', 'meh', '--force'],
+    { cwd: root, env: { PATH: root, Path: root } }
+  );
+
+  assert.equal(status, 1);
+  assert.match(stderr, /--rating must be good or bad/);
+  assert.equal(stdout, '');
+  assert.deepEqual(fs.readdirSync(root), []);
+});
+
+test('parseArgs treats a bare --rating as a boolean flag', () => {
+  assert.deepEqual(parseArgs(['feedback', '--rating']), { _: ['feedback'], rating: true });
+});
+
+test('feedbackRating rejects blank, boolean and unsupported values and keeps good/bad', () => {
+  assert.equal(feedbackRating(undefined), 'good');
+  assert.equal(feedbackRating('good'), 'good');
+  assert.equal(feedbackRating('bad'), 'bad');
+  assert.equal(feedbackRating(' good '), 'good');
+  assert.throws(() => feedbackRating(''), /--rating must be good or bad/);
+  assert.throws(() => feedbackRating('   '), /--rating must be good or bad/);
+  assert.throws(() => feedbackRating(true), /--rating must be good or bad \(got no value\)/);
+  assert.throws(() => feedbackRating('great'), /--rating must be good or bad/);
+});
 
 test('CLI feedback records trimmed selected paths and requested rating', (t) => {
   const root = tempDir('feedback-success');

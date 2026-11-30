@@ -75,6 +75,24 @@ test('formatAdaptiveSearchToolResult returns compact text and lightweight detail
   assert.equal(typeof toolResult.details.resultCount, 'number');
 });
 
+const whyPrefix = 'a'.repeat(119);
+for (const { reason, expectedSummary } of [
+  { reason: `${whyPrefix}b`, expectedSummary: `${whyPrefix}b` },
+  { reason: `${whyPrefix}bc`, expectedSummary: `${whyPrefix}…` }
+]) {
+  test(`formatAdaptiveSearchToolResult handles a ${reason.length}-character why reason`, () => {
+    const toolResult = formatAdaptiveSearchToolResult({
+      results: [{ ...sampleResult.results[0], why: [reason] }],
+      warnings: []
+    });
+
+    assert.equal(toolResult.content[0].type, 'text');
+    const whyLine = toolResult.content[0].text.split('\n').find((line) => line.startsWith('   why: '));
+    assert.equal(whyLine, `   why: ${expectedSummary}`);
+    assert.deepEqual(toolResult.details.results[0].why, [reason]);
+  });
+}
+
 test('formatCompactSearchText handles empty results', () => {
   const text = formatCompactSearchText({ results: [], warnings: [] });
 

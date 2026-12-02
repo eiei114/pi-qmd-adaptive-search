@@ -140,12 +140,14 @@ function runRpcProcess({ mode, prompt }) {
   providerState.mode = mode;
   providerState.requests = [];
   return new Promise((resolve) => {
+    // Pi SDK 1.7.0 removed install telemetry (`/api/report-install`, the
+    // `enableInstallTelemetry` setting and `PI_TELEMETRY`), so the child
+    // environments no longer export a telemetry opt-out.
     const env = {
       ...process.env,
       PATH: isolatedPath(),
       PI_CODING_AGENT_DIR: agentDir,
       PI_OFFLINE: "1",
-      PI_TELEMETRY: "0",
     };
     const args = [
       piCli,
@@ -361,7 +363,7 @@ function makeCase(name, result, assertions, processResults = [result]) {
 }
 
 function runNativeShell() {
-  const env = { ...process.env, PATH: isolatedPath(), PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1", PI_TELEMETRY: "0" };
+  const env = { ...process.env, PATH: isolatedPath(), PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" };
   if (process.platform === "win32") {
     const powershell = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
     const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
@@ -386,7 +388,7 @@ function runNativeShell() {
 function localPiVersion() {
   const result = spawnSync(process.execPath, [piCli, "--version"], {
     cwd: projectRoot,
-    env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1", PI_TELEMETRY: "0" },
+    env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: "1" },
     encoding: "utf8",
     timeout: probeTimeoutMs,
     windowsHide: true,

@@ -1,6 +1,6 @@
 import { paths, loadConfig } from './config.js';
 import { detectQmd, runCommand } from './qmd.js';
-import { readJson, readJsonLines } from './fs-utils.js';
+import { readJson, readJsonLinesReport } from './fs-utils.js';
 import { readJobState } from './job-state.js';
 
 /**
@@ -138,8 +138,9 @@ function analyzeLearnedBoosts(root: string): DiagnosisBucket {
 
 function analyzePendingSuggestions(root: string): DiagnosisBucket {
   const p = paths(root);
-  const count = readJsonLines(p.pendingSuggestions).length;
-  const severity = classifySeverity(count, SUGGESTION_WARN, SUGGESTION_CRIT);
+  const { values, malformedLineCount } = readJsonLinesReport(p.pendingSuggestions);
+  const count = values.length;
+  let severity = classifySeverity(count, SUGGESTION_WARN, SUGGESTION_CRIT);
 
   let message = `${count} pending suggestion(s).`;
   let recoveryAction: string | null = null;
@@ -152,12 +153,20 @@ function analyzePendingSuggestions(root: string): DiagnosisBucket {
     recoveryAction = 'Consider discarding stale pending suggestions: qmd-adaptive-search maintain pending-suggestions --dry-run, or review them with qmd-adaptive-search review --approve.';
   }
 
+  if (malformedLineCount > 0) {
+    if (severity === 'ok') severity = 'warning';
+    message += ` Skipped ${malformedLineCount} malformed line(s) in ${p.pendingSuggestions}; the file needs a look.`;
+    if (!recoveryAction) {
+      recoveryAction = 'Inspect the malformed lines in pending-suggestions.jsonl, or discard the file contents with qmd-adaptive-search maintain pending-suggestions --dry-run, then qmd-adaptive-search maintain pending-suggestions --yes.';
+    }
+  }
+
   return {
     name: 'pending-suggestion-backlog',
     severity,
     message,
     recoveryAction,
-    details: { count }
+    details: { count, malformedLineCount }
   };
 }
 

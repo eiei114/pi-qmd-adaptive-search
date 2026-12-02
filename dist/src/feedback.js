@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { initProject, loadConfig, paths } from './config.js';
-import { readJson, readJsonLines, writeJson, appendJsonLine, toPosix } from './fs-utils.js';
+import { readJson, readJsonLinesReport, writeJson, appendJsonLine, toPosix } from './fs-utils.js';
 import { tokenize } from './search.js';
 function normalizeSelected(input) {
     const values = input.selectedPaths || (input.selectedPath ? [input.selectedPath] : []);
@@ -73,8 +73,8 @@ function reviewSuggestions(options = {}) {
     const root = options.root || process.cwd();
     initProject(root);
     const p = paths(root);
-    const suggestions = readJsonLines(p.pendingSuggestions);
-    return { count: suggestions.length, suggestions };
+    const { values: suggestions, malformedLineCount } = readJsonLinesReport(p.pendingSuggestions);
+    return { count: suggestions.length, suggestions, malformedLineCount };
 }
 function approveSuggestions(options = {}) {
     const root = options.root || process.cwd();

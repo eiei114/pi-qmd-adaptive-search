@@ -14,6 +14,7 @@ declare function recordFeedback(input: any, options?: any): {
 declare function reviewSuggestions(options?: any): {
     count: number;
     suggestions: any[];
+    malformedLineCount: number;
 };
 declare function approveSuggestions(options?: any): {
     ok: boolean;

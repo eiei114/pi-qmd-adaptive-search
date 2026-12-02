@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Skip malformed lines in `pending-suggestions.jsonl` instead of crashing `status`, `review`, and `maintain pending-suggestions`. `status` reports the dropped-line count as `pendingSuggestionsMalformed` plus a warning naming the file, the diagnosis backlog bucket mentions the skipped lines, and `review` returns the valid suggestions with a `malformedLineCount`. Bump `pi-qmd-adaptive-search` to 1.4.8.
 - Adapt Pi extension command registrations to the SDK 1.1.0 `void` handler contract.
 
 ## [1.4.5] - 2026-11-02

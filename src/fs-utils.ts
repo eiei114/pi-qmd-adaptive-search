@@ -89,16 +89,28 @@ function appendJsonLine(file, value) {
   fs.appendFileSync(file, `${JSON.stringify(value)}\n`, 'utf8');
 }
 
-function readJsonLines(file) {
+function readJsonLinesReport(file) {
+  let text;
   try {
-    return fs.readFileSync(file, 'utf8')
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+    text = fs.readFileSync(file, 'utf8');
   } catch (error) {
-    if (error && error.code === 'ENOENT') return [];
+    if (error && error.code === 'ENOENT') return { values: [], malformedLineCount: 0 };
     throw error;
   }
+  const values = [];
+  let malformedLineCount = 0;
+  for (const line of text.split(/\r?\n/).filter(Boolean)) {
+    try {
+      values.push(JSON.parse(line));
+    } catch {
+      malformedLineCount++;
+    }
+  }
+  return { values, malformedLineCount };
+}
+
+function readJsonLines(file) {
+  return readJsonLinesReport(file).values;
 }
 
 function updateGitignore(root) {
@@ -136,6 +148,7 @@ export {
   writeJson,
   appendJsonLine,
   readJsonLines,
+  readJsonLinesReport,
   updateGitignore,
   deepMerge,
   readUtf8Prefix,

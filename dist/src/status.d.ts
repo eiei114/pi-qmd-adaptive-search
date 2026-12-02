@@ -16,6 +16,8 @@ declare function adaptiveStatus(options?: any): {
         learned: number;
     };
     pendingSuggestions: number;
+    pendingSuggestionsMalformed: number;
+    warnings: string[];
     manifest: {
         enabled: boolean;
         files: any;

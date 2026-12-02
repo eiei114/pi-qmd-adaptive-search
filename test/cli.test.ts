@@ -581,3 +581,70 @@ test('CLI /qmd-adaptive-configure colon command works', () => {
   const payload = JSON.parse(stdout);
   assert.equal(payload.preset, 'mixed');
 });
+
+/* ── Malformed pending-suggestions regression ─────────────────────────── */
+
+const validSuggestion = {
+  id: 'valid-suggestion',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  type: 'positive-feedback',
+  rating: 'good',
+  selectedPaths: ['docs/Guide.md'],
+  anchors: ['guide'],
+  confidence: 0.25,
+  note: 'local boost/alias applied; approve in review to share'
+};
+
+function projectWithMalformedPending(t) {
+  const root = tempDir('malformed-pending');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnCli(['init'], { cwd: root });
+  const pendingFile = path.join(root, '.qmd-adaptive-search', 'local', 'pending-suggestions.jsonl');
+  fs.mkdirSync(path.dirname(pendingFile), { recursive: true });
+  fs.writeFileSync(pendingFile, `${JSON.stringify(validSuggestion)}\nnot-json-at-all\n`, 'utf8');
+  return { root, pendingFile };
+}
+
+test('CLI status reports malformed pending-suggestion lines instead of crashing', (t) => {
+  const { root } = projectWithMalformedPending(t);
+  const { stdout, status, stderr } = spawnCli(['status'], { cwd: root });
+  assert.equal(status, 0, stderr);
+  const payload = JSON.parse(stdout);
+  assert.equal(payload.pendingSuggestions, 1);
+  assert.equal(payload.pendingSuggestionsMalformed, 1);
+  assert.equal(payload.warnings.length, 1);
+  assert.match(payload.warnings[0], /pending-suggestions\.jsonl/);
+  assert.match(payload.warnings[0], /1 malformed line/);
+  const bucket = payload.diagnosis.buckets.find((b) => b.name === 'pending-suggestion-backlog');
+  assert.equal(bucket.details.malformedLineCount, 1);
+  assert.match(bucket.message, /Skipped 1 malformed line/);
+});
+
+test('CLI review lists only valid suggestions and reports the malformed count', (t) => {
+  const { root } = projectWithMalformedPending(t);
+  const { stdout, status, stderr } = spawnCli(['review'], { cwd: root });
+  assert.equal(status, 0, stderr);
+  const payload = JSON.parse(stdout);
+  assert.equal(payload.count, 1);
+  assert.equal(payload.malformedLineCount, 1);
+  assert.deepEqual(payload.suggestions, [validSuggestion]);
+});
+
+test('CLI maintain pending-suggestions stays readable and clearable with a malformed line', (t) => {
+  const { root, pendingFile } = projectWithMalformedPending(t);
+  const dryRun = spawnCli(['maintain', 'pending-suggestions', '--dry-run'], { cwd: root });
+  assert.equal(dryRun.status, 0, dryRun.stderr);
+  const plan = JSON.parse(dryRun.stdout);
+  assert.equal(plan.ok, true);
+  assert.equal(plan.dryRun, true);
+  assert.equal(plan.plan.actions[0].target, 'pending-suggestions');
+  assert.equal(plan.plan.actions[0].beforeCount, 1);
+  assert.match(fs.readFileSync(pendingFile, 'utf8'), /not-json-at-all/);
+
+  const cleared = spawnCli(['maintain', 'pending-suggestions', '--yes'], { cwd: root });
+  assert.equal(cleared.status, 0, cleared.stderr);
+  const result = JSON.parse(cleared.stdout);
+  assert.equal(result.ok, true);
+  assert.equal(result.actions[0].cleared, 1);
+  assert.equal(fs.readFileSync(pendingFile, 'utf8'), '');
+});

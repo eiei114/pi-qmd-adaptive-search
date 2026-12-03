@@ -332,6 +332,8 @@ qmd-adaptive-search qmd setup|update|embed [--dry-run] [--yes]
 qmd-adaptive-search maintain [learned-aliases|learned-boosts|pending-suggestions|all ...] [--dry-run] [--yes]
 ```
 
+Flags accept both `--flag value` and `--flag=value` forms: `--max 10` and `--max=10` are equivalent, and boolean flags such as `--read-only` or `--dry-run` are passed on their own. Unknown or mistyped flags are an error: the CLI exits non-zero with a one-line message like `Unknown flag --readonly for "search"; see --help` before the command runs, so a typo never silently falls through to the default (writing) mode.
+
 Short alias:
 
 ```bash

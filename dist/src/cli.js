@@ -43,7 +43,7 @@ const COMMAND_FLAGS = {
     review: ['approve'],
     'install-qmd': ['manager', 'yes'],
     'install-instructions': [],
-    qmd: ['dry-run', 'yes', 'plan', 'force'],
+    qmd: ['dry-run', 'yes', 'plan', 'force', 'path'],
     maintain: ['targets', 'dry-run', 'yes', 'plan']
 };
 const COMMAND_ALIASES = {
@@ -140,6 +140,8 @@ async function runCli(argv) {
     const args = parseArgs(argv);
     const command = args._[0];
     if (!command || command === '--help' || command === 'help')
+        return help();
+    if (args.help)
         return help();
     validateFlags(command, args);
     if (command === 'init' || command === '/qmd-adaptive-init')

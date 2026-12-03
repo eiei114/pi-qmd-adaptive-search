@@ -806,6 +806,19 @@ for (const forceArgs of [['--force'], ['--force=true']]) {
   });
 }
 
+test('CLI qmd setup keeps the --path target flag the planning code reads', (t) => {
+  const root = tempDir('flag-forms-qmd-path');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  for (const flagArgs of [['--path', 'docs'], ['--path=docs']] as const) {
+    const { stdout, status, stderr } = spawnCli(['qmd', 'setup', '--dry-run', ...flagArgs], { cwd: root });
+    assert.equal(status, 0, stderr);
+    const target = JSON.parse(stdout).plan.target;
+    assert.equal(typeof target, 'string');
+    assert.equal(target.replace(/\\/g, '/').endsWith('/docs'), true, target);
+  }
+});
+
 for (const [label, flagArgs] of [
   ['space form', ['--targets', 'learned-aliases', '--dry-run', '--yes']],
   ['equals form', ['--targets=learned-aliases', '--dry-run=true', '--yes=true']],
@@ -832,7 +845,8 @@ for (const [argv, flag, command] of [
   [['qmd', 'embed', '--dryRun'], 'dryRun', 'qmd'],
   [['qmd', 'setup', '--dryrun'], 'dryrun', 'qmd'],
   [['maintain', '--dryrun'], 'dryrun', 'maintain'],
-  [['feedback', '--selected=docs/Guide.md', '--dryrun'], 'dryrun', 'feedback']
+  [['feedback', '--selected=docs/Guide.md', '--dryrun'], 'dryrun', 'feedback'],
+  [['status', '--read-only'], 'read-only', 'status']
 ] as const) {
   test(`CLI rejects --${flag} for ${command} before touching project state`, (t) => {
     const root = tempDir('unknown-flag');
@@ -842,5 +856,17 @@ for (const [argv, flag, command] of [
     assert.equal(stderr, `Unknown flag --${flag} for "${command}"; see --help`);
     assert.equal(stdout, '');
     assert.deepEqual(fs.readdirSync(root), []);
+  });
+}
+
+for (const argv of [['--help'], ['search', 'portable evidence', '--help']] as const) {
+  test(`CLI ${argv.join(' ')} prints the help text instead of running the command`, (t) => {
+    const root = tempDir('help-flag');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, status, stderr } = spawnCli([...argv], { cwd: root });
+    assert.equal(status, 0, stderr);
+    assert.match(stdout, /Usage:/);
+    assert.match(stdout, /qmd-adaptive-search search <query>/);
+    assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
   });
 }

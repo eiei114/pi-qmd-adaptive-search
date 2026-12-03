@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Reject unknown and mistyped CLI flags instead of silently ignoring them. Each command validates its flags against the documented set (plus the aliases the code reads), and an unknown flag such as `search --readonly` or `qmd embed --dryrun` exits non-zero with a one-line `Unknown flag --<flag> for "<command>"; see --help` error before any state writes or operations run. `--flag=value` is now accepted alongside `--flag value` (`--max=10` equals `--max 10`), and CLI errors print a single message line instead of a stack trace.
 - Skip malformed lines in `pending-suggestions.jsonl` instead of crashing `status`, `review`, and `maintain pending-suggestions`. `status` reports the dropped-line count as `pendingSuggestionsMalformed` plus a warning naming the file, the diagnosis backlog bucket mentions the skipped lines, and `review` returns the valid suggestions with a `malformedLineCount`. Bump `pi-qmd-adaptive-search` to 1.4.8.
 - Adapt Pi extension command registrations to the SDK 1.1.0 `void` handler contract.
 

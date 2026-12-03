@@ -648,3 +648,199 @@ test('CLI maintain pending-suggestions stays readable and clearable with a malfo
   assert.equal(result.actions[0].cleared, 1);
   assert.equal(fs.readFileSync(pendingFile, 'utf8'), '');
 });
+
+/* ── --flag=value form and unknown-flag rejection ─────────────────────── */
+
+test('parseArgs accepts --flag=value by splitting on the first =', () => {
+  assert.deepEqual(parseArgs(['--max=10']), { _: [], max: '10' });
+  assert.deepEqual(parseArgs(['--rating=bad']), { _: [], rating: 'bad' });
+  assert.deepEqual(parseArgs(['--mode=auto', '--scope=docs']), { _: [], mode: 'auto', scope: 'docs' });
+  assert.deepEqual(parseArgs(['--query=a=b']), { _: [], query: 'a=b' });
+  assert.deepEqual(
+    parseArgs(['search', 'q', '--max=5', '--read-only']),
+    { _: ['search', 'q'], max: '5', 'read-only': true }
+  );
+});
+
+test('parseArgs still returns true for documented boolean flags', () => {
+  assert.deepEqual(parseArgs(['--read-only']), { _: [], 'read-only': true });
+  assert.deepEqual(parseArgs(['--dry-run']), { _: [], 'dry-run': true });
+  assert.deepEqual(parseArgs(['--approve']), { _: [], approve: true });
+  assert.deepEqual(parseArgs(['--plan']), { _: [], plan: true });
+});
+
+function searchFixture(t) {
+  const root = tempDir('flag-forms-search');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'Decision.md'), '# Decision\nPortable evidence compiler.\n', 'utf8');
+  return root;
+}
+
+for (const [label, flagArgs] of [
+  ['space form', ['--mode', 'auto', '--scope', 'docs', '--max', '5', '--read-only']],
+  ['equals form', ['--mode=auto', '--scope=docs', '--max=5', '--read-only']]
+] as const) {
+  test(`CLI search accepts documented flags in ${label} without state writes`, (t) => {
+    const root = searchFixture(t);
+    const { stdout, status, stderr } = spawnCli(
+      ['search', 'portable evidence', ...flagArgs],
+      { cwd: root, env: { PATH: root, Path: root } }
+    );
+    assert.equal(status, 0, stderr);
+    const payload = JSON.parse(stdout);
+    assert.equal(payload.readOnly, true);
+    assert.equal(payload.results[0].path, 'docs/Decision.md');
+    assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
+  });
+}
+
+for (const [label, queryArgs] of [
+  ['space form', ['--query', 'portable evidence']],
+  ['equals form', ['--query=portable evidence']]
+] as const) {
+  test(`CLI search accepts --query in ${label}`, (t) => {
+    const root = searchFixture(t);
+    const { stdout, status, stderr } = spawnCli(
+      ['search', ...queryArgs, '--read-only'],
+      { cwd: root, env: { PATH: root, Path: root } }
+    );
+    assert.equal(status, 0, stderr);
+    assert.equal(JSON.parse(stdout).results[0].path, 'docs/Decision.md');
+  });
+}
+
+for (const [label, flagArgs] of [
+  ['space form', ['--selected', 'docs/Guide.md', '--rating', 'bad', '--force']],
+  ['equals form', ['--selected=docs/Guide.md', '--rating=bad', '--force']],
+  ['equals boolean', ['--selected=docs/Guide.md', '--rating=bad', '--force=true']],
+  ['selectedPath alias', ['--selectedPath=docs/Guide.md', '--rating=bad', '--force']],
+  ['selectedPaths alias', ['--selectedPaths=docs/Guide.md', '--rating=bad', '--force']]
+] as const) {
+  test(`CLI feedback accepts documented flags in ${label}`, (t) => {
+    const root = tempDir('flag-forms-feedback');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, status, stderr } = spawnCli(
+      ['feedback', ...flagArgs],
+      { cwd: root, env: { PATH: root, Path: root } }
+    );
+    assert.equal(status, 0, stderr);
+    const payload = JSON.parse(stdout);
+    assert.equal(payload.ok, true);
+    assert.deepEqual(payload.selectedPaths, ['docs/Guide.md']);
+  });
+}
+
+for (const [label, flagArgs] of [
+  ['space form', ['--preset', 'docs', '--reset']],
+  ['equals form', ['--preset=docs', '--reset']],
+  ['equals boolean', ['--preset=docs', '--reset=true']]
+] as const) {
+  test(`CLI configure accepts documented flags in ${label}`, (t) => {
+    const root = tempDir('flag-forms-configure');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, status, stderr } = spawnCli(['configure', ...flagArgs], { cwd: root });
+    assert.equal(status, 0, stderr);
+    assert.equal(JSON.parse(stdout).preset, 'docs');
+  });
+}
+
+test('CLI configure accepts --dry-run', (t) => {
+  const root = tempDir('flag-forms-configure-dry');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { status, stderr } = spawnCli(['configure', '--preset=code', '--dry-run'], { cwd: root });
+  assert.equal(status, 0, stderr);
+});
+
+for (const forceArgs of [['--force'], ['--force=true']]) {
+  test(`CLI init accepts ${forceArgs[0]}`, (t) => {
+    const root = tempDir('flag-forms-init');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, status, stderr } = spawnCli(['init', ...forceArgs], { cwd: root });
+    assert.equal(status, 0, stderr);
+    assert.equal(JSON.parse(stdout).ok, true);
+  });
+}
+
+for (const approveArgs of [['--approve'], ['--approve=true']]) {
+  test(`CLI review accepts ${approveArgs[0]}`, (t) => {
+    const root = tempDir('flag-forms-review');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    spawnCli(['init'], { cwd: root });
+    const { status, stderr } = spawnCli(['review', ...approveArgs], { cwd: root });
+    assert.equal(status, 0, stderr);
+  });
+}
+
+for (const managerArgs of [['--manager', 'bogus'], ['--manager=bogus'], ['--manager=bogus', '--yes']]) {
+  test(`CLI install-qmd parses ${managerArgs.join(' ')} before rejecting the manager`, (t) => {
+    const root = tempDir('flag-forms-install-qmd');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stderr, status } = spawnCli(['install-qmd', ...managerArgs], { cwd: root });
+    assert.equal(status, 1);
+    assert.equal(stderr, 'Unknown manager: bogus');
+  });
+}
+
+for (const [label, flagArgs] of [
+  ['space form', ['--dry-run', '--yes']],
+  ['equals form', ['--dry-run=true', '--yes=true']],
+  ['plan alias', ['--plan']]
+] as const) {
+  test(`CLI qmd setup accepts documented flags in ${label}`, (t) => {
+    const root = tempDir('flag-forms-qmd');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, status, stderr } = spawnCli(['qmd', 'setup', ...flagArgs], { cwd: root });
+    assert.equal(status, 0, stderr);
+    assert.equal(JSON.parse(stdout).plan.operation, 'setup');
+  });
+}
+
+for (const forceArgs of [['--force'], ['--force=true']]) {
+  test(`CLI qmd embed --dry-run accepts ${forceArgs[0]}`, (t) => {
+    const root = tempDir('flag-forms-qmd-embed');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, status, stderr } = spawnCli(['qmd', 'embed', '--dry-run', ...forceArgs], { cwd: root });
+    assert.equal(status, 0, stderr);
+    assert.equal(JSON.parse(stdout).plan.operation, 'embed');
+  });
+}
+
+for (const [label, flagArgs] of [
+  ['space form', ['--targets', 'learned-aliases', '--dry-run', '--yes']],
+  ['equals form', ['--targets=learned-aliases', '--dry-run=true', '--yes=true']],
+  ['plan alias', ['--targets=learned-aliases', '--plan']]
+] as const) {
+  test(`CLI maintain accepts documented flags in ${label}`, (t) => {
+    const root = tempDir('flag-forms-maintain');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, status, stderr } = spawnCli(['maintain', ...flagArgs], { cwd: root });
+    assert.equal(status, 0, stderr);
+    const payload = JSON.parse(stdout);
+    assert.equal(payload.dryRun, true);
+    assert.equal(payload.plan.actions[0].target, 'learned-aliases');
+    assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
+  });
+}
+
+for (const [argv, flag, command] of [
+  [['search', 'q', '--readonly'], 'readonly', 'search'],
+  [['search', 'q', '--readonly=true'], 'readonly', 'search'],
+  [['search', 'q', '--maxx=10'], 'maxx', 'search'],
+  [['qmd_adaptive_search', 'q', '--readonly'], 'readonly', 'qmd_adaptive_search'],
+  [['qmd', 'embed', '--dryrun'], 'dryrun', 'qmd'],
+  [['qmd', 'embed', '--dryRun'], 'dryRun', 'qmd'],
+  [['qmd', 'setup', '--dryrun'], 'dryrun', 'qmd'],
+  [['maintain', '--dryrun'], 'dryrun', 'maintain'],
+  [['feedback', '--selected=docs/Guide.md', '--dryrun'], 'dryrun', 'feedback']
+] as const) {
+  test(`CLI rejects --${flag} for ${command} before touching project state`, (t) => {
+    const root = tempDir('unknown-flag');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const { stdout, stderr, status } = spawnCli([...argv], { cwd: root, env: { PATH: root, Path: root } });
+    assert.equal(status, 1);
+    assert.equal(stderr, `Unknown flag --${flag} for "${command}"; see --help`);
+    assert.equal(stdout, '');
+    assert.deepEqual(fs.readdirSync(root), []);
+  });
+}

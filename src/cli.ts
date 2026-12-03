@@ -17,6 +17,11 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (!arg.startsWith('--')) out._.push(arg);
     else {
+      const eq = arg.indexOf('=');
+      if (eq !== -1) {
+        out[arg.slice(2, eq)] = arg.slice(eq + 1);
+        continue;
+      }
       const key = arg.slice(2);
       const next = argv[i + 1];
       if (!next || next.startsWith('--')) out[key] = true;
@@ -24,6 +29,42 @@ function parseArgs(argv) {
     }
   }
   return out;
+}
+
+const COMMAND_FLAGS = {
+  search: ['query', 'mode', 'scope', 'max', 'read-only'],
+  feedback: ['selected', 'selectedPath', 'selectedPaths', 'rating', 'force'],
+  status: [],
+  init: ['force'],
+  configure: ['preset', 'reset', 'dry-run'],
+  review: ['approve'],
+  'install-qmd': ['manager', 'yes'],
+  'install-instructions': [],
+  qmd: ['dry-run', 'yes', 'plan', 'force'],
+  maintain: ['targets', 'dry-run', 'yes', 'plan']
+};
+
+const COMMAND_ALIASES = {
+  qmd_adaptive_search: 'search',
+  qmd_search_feedback: 'feedback',
+  qmd_adaptive_status: 'status',
+  '/qmd-adaptive-init': 'init',
+  '/qmd-adaptive-status': 'status',
+  '/qmd-adaptive-configure': 'configure',
+  '/qmd-adaptive-review': 'review',
+  '/qmd-adaptive-install-qmd': 'install-qmd',
+  '/qmd-adaptive-maintain': 'maintain'
+};
+
+function validateFlags(command, args) {
+  const allowed = COMMAND_FLAGS[COMMAND_ALIASES[command] || command];
+  if (!allowed) return; // unknown commands are rejected by runCli itself
+  for (const key of Object.keys(args)) {
+    if (key === '_' || key === 'help') continue;
+    if (!allowed.includes(key)) {
+      throw new Error(`Unknown flag --${key} for "${command}"; see --help`);
+    }
+  }
 }
 
 const FEEDBACK_RATINGS = ['good', 'bad'];
@@ -101,6 +142,7 @@ async function runCli(argv) {
   const args = parseArgs(argv);
   const command = args._[0];
   if (!command || command === '--help' || command === 'help') return help();
+  validateFlags(command, args);
 
   if (command === 'init' || command === '/qmd-adaptive-init') return printJson(initProject(process.cwd(), { force: !!args.force }));
   if (command === 'status' || command === 'qmd_adaptive_status' || command === '/qmd-adaptive-status') return printJson(adaptiveStatus());

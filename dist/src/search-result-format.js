@@ -2,12 +2,20 @@ function normalizeWhy(why = []) {
     return why.map((entry) => String(entry)).filter(Boolean);
 }
 function summarizeWhy(why = [], maxLength = 120) {
-    const summary = normalizeWhy(why).join('; ');
+    const summary = normalizeWhy(why).filter((entry) => entry.trim() !== '').join('; ');
     if (!summary)
         return '—';
     if (summary.length <= maxLength)
         return summary;
-    return `${summary.slice(0, maxLength - 1)}…`;
+    // Back the cut off by one unit when it would split a surrogate pair, so the
+    // tool text stays well-formed for astral characters (emoji in aliases, paths).
+    let cut = maxLength - 1;
+    const previous = summary.charCodeAt(cut - 1);
+    const next = summary.charCodeAt(cut);
+    const splitsSurrogatePair = previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    if (splitsSurrogatePair)
+        cut -= 1;
+    return `${summary.slice(0, cut)}…`;
 }
 function formatSource(source = []) {
     return source.length ? source.join(', ') : 'fallback';

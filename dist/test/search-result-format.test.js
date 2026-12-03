@@ -79,6 +79,47 @@ for (const { reason, expectedSummary } of [
         assert.deepEqual(toolResult.details.results[0].why, [reason]);
     });
 }
+// A lone surrogate is what a code-unit cut through an astral character leaves behind.
+const loneSurrogate = /[\ud800-\udfff]/u;
+test('formatAdaptiveSearchToolResult clamps a why reason that would split a surrogate pair', () => {
+    const reason = `${'a'.repeat(118)}😀b`;
+    const toolResult = formatAdaptiveSearchToolResult({
+        results: [{ ...sampleResult.results[0], why: [reason] }],
+        warnings: []
+    });
+    const whyLine = toolResult.content[0].text.split('\n').find((line) => line.startsWith('   why: '));
+    assert.equal(whyLine, `   why: ${'a'.repeat(118)}…`);
+    assert.doesNotMatch(whyLine, loneSurrogate);
+    assert.match(whyLine, /…$/);
+    assert.deepEqual(toolResult.details.results[0].why, [reason]);
+});
+test('formatAdaptiveSearchToolResult keeps an astral character that fits inside the budget', () => {
+    const reason = `${'a'.repeat(118)}😀`;
+    const toolResult = formatAdaptiveSearchToolResult({
+        results: [{ ...sampleResult.results[0], why: [reason] }],
+        warnings: []
+    });
+    const whyLine = toolResult.content[0].text.split('\n').find((line) => line.startsWith('   why: '));
+    assert.equal(whyLine, `   why: ${reason}`);
+    assert.doesNotMatch(whyLine, loneSurrogate);
+});
+test('formatAdaptiveSearchToolResult still cuts on a code-unit boundary away from a surrogate pair', () => {
+    const reason = `${'a'.repeat(110)}😀${'b'.repeat(20)}`;
+    const toolResult = formatAdaptiveSearchToolResult({
+        results: [{ ...sampleResult.results[0], why: [reason] }],
+        warnings: []
+    });
+    const whyLine = toolResult.content[0].text.split('\n').find((line) => line.startsWith('   why: '));
+    assert.equal(whyLine, `   why: ${reason.slice(0, 119)}…`);
+    assert.doesNotMatch(whyLine, loneSurrogate);
+});
+test('formatCompactSearchText renders an em dash for empty or whitespace-only why entries', () => {
+    for (const why of [[], [''], ['   '], ['\t', ' '], undefined]) {
+        const text = formatCompactSearchText({ results: [{ ...sampleResult.results[0], why }], warnings: [] });
+        const whyLine = text.split('\n').find((line) => line.startsWith('   why: '));
+        assert.equal(whyLine, '   why: —', `why: ${JSON.stringify(why)}`);
+    }
+});
 test('formatCompactSearchText handles empty results', () => {
     const text = formatCompactSearchText({ results: [], warnings: [] });
     assert.match(text, /0 result\(s\)/);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { helpText, COMMAND_FLAGS } from '../src/cli.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -118,4 +119,41 @@ test('README CLI section documents install-instructions referenced in troublesho
     /qmd-adaptive-search install-instructions/,
     'README CLI section should list install-instructions',
   );
+});
+
+test('README CLI section documents every flag qmd and maintain accept', () => {
+  const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
+  // Anchor on a line-start `## CLI` so `### CLI installation` cannot start the match.
+  const cliSection = readme.match(/^## CLI\n[\s\S]*?(?=^## )/m);
+  assert.ok(cliSection, 'README should include a CLI section');
+  const section = cliSection![0];
+  const readmeLines = section.split('\n').map((line) => line.trim());
+  const helpLines = helpText().split('\n').map((line) => line.trim());
+
+  for (const command of ['qmd', 'maintain'] as const) {
+    const readmeLine = readmeLines.find((line) => line.startsWith(`qmd-adaptive-search ${command} `));
+    assert.ok(readmeLine, `README CLI block should include a usage line for ${command}`);
+    for (const flag of COMMAND_FLAGS[command]) {
+      assert.match(
+        readmeLine!,
+        new RegExp(`--${flag}\\b`),
+        `README CLI block should document --${flag} for ${command}`,
+      );
+    }
+    assert.equal(
+      readmeLine,
+      helpLines.find((line) => line.startsWith(`qmd-adaptive-search ${command} `)),
+      `README CLI block and --help should show the same ${command} usage line`,
+    );
+  }
+
+  const planParagraph = section.split(/\n{2,}/).find((paragraph) => paragraph.includes('`--plan`'));
+  assert.ok(planParagraph, 'README CLI section should explain --plan');
+  assert.match(planParagraph!, /preview/, '--plan should be described as a preview');
+  assert.match(
+    planParagraph!,
+    /without asking for confirmation/,
+    '--plan should be described as confirming and changing nothing',
+  );
+  assert.match(planParagraph!, /--yes/, '--plan should be distinguished from --yes');
 });

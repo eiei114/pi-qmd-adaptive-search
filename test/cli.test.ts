@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, helpText, feedbackRating } from '../src/cli.js';
+import { parseArgs, helpText, feedbackRating, runCli } from '../src/cli.js';
 import { packageVersion } from '../src/package-version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -212,6 +212,93 @@ test('CLI configure --reset before the positional preset applies that preset', (
   assert.equal(status, 0, stderr);
   assert.equal(JSON.parse(stdout).preset, 'docs');
 });
+
+/* ── --max validation ─────────────────────────────────────────────────── */
+
+function searchMaxFixture(t, prefix: string, fileCount = 2) {
+  const root = tempDir(prefix);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  for (let i = 0; i < fileCount; i += 1) {
+    fs.writeFileSync(
+      path.join(root, 'docs', `Alpha${String(i).padStart(2, '0')}.md`),
+      `# Alpha ${i}\nPortable evidence compiler.\n`,
+      'utf8'
+    );
+  }
+  return root;
+}
+
+for (const [label, maxArgs, got] of [
+  ['non-numeric', ['--max', 'abc'], '"abc"'],
+  ['non-numeric equals form', ['--max=abc'], '"abc"'],
+  ['zero', ['--max', '0'], '"0"'],
+  ['negative', ['--max', '-3'], '"-3"'],
+  ['fractional', ['--max', '2.5'], '"2.5"'],
+  ['exponent form', ['--max', '1e3'], '"1e3"'],
+  ['empty equals form', ['--max='], '""'],
+  ['valueless', ['--max'], 'no value']
+] as const) {
+  test(`CLI search rejects a ${label} --max without running a search`, (t) => {
+    const root = searchMaxFixture(t, 'max-invalid');
+
+    const { stdout, stderr, status } = spawnCli(
+      ['search', 'portable evidence', '--read-only', ...maxArgs],
+      { cwd: root, env: { PATH: root, Path: root } }
+    );
+
+    assert.equal(status, 1);
+    assert.equal(stderr, `--max must be a positive integer (got ${got}); see --help`);
+    assert.equal(stdout, '');
+    assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
+  });
+}
+
+for (const [label, maxArgs, got] of [
+  ['non-numeric', ['--max', 'abc'], '"abc"'],
+  ['zero', ['--max', '0'], '"0"'],
+  ['negative', ['--max', '-3'], '"-3"'],
+  ['fractional', ['--max', '2.5'], '"2.5"']
+] as const) {
+  test(`runCli rejects a ${label} --max before searching`, async (t) => {
+    const root = searchMaxFixture(t, 'max-invalid-in-process');
+    const previousCwd = process.cwd();
+    t.after(() => {
+      process.chdir(previousCwd);
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    process.chdir(root);
+
+    await assert.rejects(
+      runCli(['search', 'portable evidence', '--read-only', ...maxArgs]),
+      (error: Error) => {
+        assert.equal(error.message, `--max must be a positive integer (got ${got}); see --help`);
+        return true;
+      }
+    );
+    assert.deepEqual(fs.readdirSync(root), ['docs']);
+  });
+}
+
+for (const [label, maxArgs, expected] of [
+  ['an explicit --max', ['--max', '5'], 5],
+  ['no --max flag', [], 10],
+  ['an oversized --max', ['--max', '1000'], 30]
+] as const) {
+  test(`CLI search passes ${label} through to adaptiveSearch unchanged`, (t) => {
+    const root = searchMaxFixture(t, 'max-valid', 40);
+
+    const { stdout, status, stderr } = spawnCli(
+      ['search', 'portable evidence', '--read-only', ...maxArgs],
+      { cwd: root, env: { PATH: root, Path: root } }
+    );
+
+    assert.equal(status, 0, stderr);
+    const payload = JSON.parse(stdout);
+    assert.equal(payload.readOnly, true);
+    assert.equal(payload.results.length, expected);
+  });
+}
 
 test('CLI help reports package.json version', () => {
   const version = packageVersion();

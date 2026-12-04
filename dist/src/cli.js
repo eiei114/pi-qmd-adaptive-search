@@ -92,6 +92,16 @@ function feedbackRating(value) {
     }
     return rating;
 }
+function maxResultsArg(value) {
+    if (value === undefined)
+        return undefined;
+    const raw = typeof value === 'string' ? value.trim() : '';
+    const parsed = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+    if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error(`--max must be a positive integer (got ${describeFlagValue(value)}); see --help`);
+    }
+    return parsed;
+}
 function printJson(value) {
     console.log(JSON.stringify(value, null, 2));
 }
@@ -159,10 +169,11 @@ async function runCli(argv) {
         return printJson(applyPreset(process.cwd(), preset, { reset: !!args.reset, dryRun: !!args['dry-run'] }));
     }
     if (command === 'search' || command === 'qmd_adaptive_search') {
+        const maxResults = maxResultsArg(args.max);
         const query = args.query || args._.slice(1).join(' ');
         if (!query)
             throw new Error('query is required');
-        return printJson(adaptiveSearch({ query, mode: args.mode || 'auto', scopeHint: args.scope, maxResults: args.max ? Number(args.max) : undefined }, { readOnly: !!args['read-only'] }));
+        return printJson(adaptiveSearch({ query, mode: args.mode || 'auto', scopeHint: args.scope, maxResults }, { readOnly: !!args['read-only'] }));
     }
     if (command === 'feedback' || command === 'qmd_search_feedback') {
         const selected = args.selected || args.selectedPath || args.selectedPaths || args._[1];

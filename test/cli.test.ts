@@ -261,12 +261,11 @@ for (const [label, maxArgs, got] of [
   ['fractional', ['--max', '2.5'], '"2.5"']
 ] as const) {
   test(`runCli rejects a ${label} --max before searching`, async (t) => {
-    const root = searchMaxFixture(t, 'max-invalid-in-process');
+    // Register the cwd restore before the fixture cleanup: node:test runs `after` hooks in
+    // registration order, and Windows refuses to remove a directory this process is still in.
     const previousCwd = process.cwd();
-    t.after(() => {
-      process.chdir(previousCwd);
-      fs.rmSync(root, { recursive: true, force: true });
-    });
+    t.after(() => process.chdir(previousCwd));
+    const root = searchMaxFixture(t, 'max-invalid-in-process');
     process.chdir(root);
 
     await assert.rejects(

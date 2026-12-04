@@ -153,7 +153,17 @@ test('README CLI section documents every flag qmd and maintain accept', () => {
   assert.match(
     planParagraph!,
     /without asking for confirmation/,
-    '--plan should be described as confirming and changing nothing',
+    '--plan should be described as confirming nothing',
+  );
+  assert.match(
+    planParagraph!,
+    /no learned state is modified/,
+    '--plan should say it modifies no learned state',
+  );
+  assert.match(
+    planParagraph!,
+    /creates `\.qmd-adaptive-search\/config\.json`/,
+    '--plan should say it still creates the project scaffold on an uninitialized directory',
   );
   assert.match(planParagraph!, /--yes/, '--plan should be distinguished from --yes');
 });

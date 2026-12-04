@@ -116,8 +116,8 @@ Usage:
   qmd-adaptive-search review [--approve]
   qmd-adaptive-search install-qmd [--manager bun|npm|pnpm|yarn] [--yes]
   qmd-adaptive-search install-instructions
-  qmd-adaptive-search qmd setup|update|embed [--dry-run] [--yes]
-  qmd-adaptive-search maintain [learned-aliases|learned-boosts|pending-suggestions|all ...] [--dry-run] [--yes]
+  qmd-adaptive-search qmd setup|update|embed [--dry-run|--plan] [--yes] [--force] [--path <dir>]
+  qmd-adaptive-search maintain [learned-aliases|learned-boosts|pending-suggestions|all ...] [--targets <a,b>] [--dry-run|--plan] [--yes]
 
 MCP-style tool names:
   qmd_adaptive_search, qmd_search_feedback, qmd_adaptive_status
@@ -210,4 +210,4 @@ async function runCli(argv) {
   throw new Error(`Unknown command: ${command}`);
 }
 
-export { runCli, parseArgs, help, helpText, feedbackRating };
+export { runCli, parseArgs, help, helpText, feedbackRating, COMMAND_FLAGS };

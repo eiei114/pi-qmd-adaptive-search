@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, helpText, feedbackRating, runCli } from '../src/cli.js';
+import { parseArgs, helpText, feedbackRating, runCli, COMMAND_FLAGS } from '../src/cli.js';
 import { packageVersion } from '../src/package-version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -171,6 +171,37 @@ test('CLI help output includes MCP-style tool names', () => {
   assert.match(stdout, /qmd_adaptive_status/);
   assert.match(stdout, /--read-only/);
 });
+
+/* ── help text vs accepted flag set ───────────────────────────────────── */
+
+function usageLineFor(command: string) {
+  const line = helpText()
+    .split('\n')
+    .map((entry) => entry.trim())
+    .find((entry) => entry.startsWith(`qmd-adaptive-search ${command} `));
+  assert.ok(line, `a usage line for ${command} should exist`);
+  return line!;
+}
+
+for (const command of ['qmd', 'maintain'] as const) {
+  test(`CLI --help lists every flag ${command} accepts`, () => {
+    const expectedLine = usageLineFor(command);
+    for (const flag of COMMAND_FLAGS[command]) {
+      assert.match(
+        expectedLine,
+        new RegExp(`--${flag}\\b`),
+        `the ${command} usage line should document --${flag}`
+      );
+    }
+
+    const { stdout, status } = spawnCli(['--help']);
+    assert.equal(status, 0);
+    assert.ok(
+      stdout.split('\n').map((entry) => entry.trim()).includes(expectedLine),
+      `--help should print the ${command} usage line: ${expectedLine}`
+    );
+  });
+}
 
 test('CLI search --read-only returns results without creating adaptive state', () => {
   const root = tempDir('read-only-search');

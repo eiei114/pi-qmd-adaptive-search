@@ -328,13 +328,15 @@ qmd-adaptive-search configure --preset docs|mixed|code|privacy [--reset]
 qmd-adaptive-search review [--approve]
 qmd-adaptive-search install-qmd [--manager bun|npm|pnpm|yarn] [--yes]
 qmd-adaptive-search install-instructions
-qmd-adaptive-search qmd setup|update|embed [--dry-run] [--yes]
-qmd-adaptive-search maintain [learned-aliases|learned-boosts|pending-suggestions|all ...] [--dry-run] [--yes]
+qmd-adaptive-search qmd setup|update|embed [--dry-run|--plan] [--yes] [--force] [--path <dir>]
+qmd-adaptive-search maintain [learned-aliases|learned-boosts|pending-suggestions|all ...] [--targets <a,b>] [--dry-run|--plan] [--yes]
 ```
 
 Flags accept both `--flag value` and `--flag=value` forms: `--max 10` and `--max=10` are equivalent, and boolean flags such as `--read-only` or `--dry-run` are passed on their own. Boolean flags never take a value, so a positional argument can follow them directly: `search --read-only "portable evidence"`, `configure --reset docs`, and `maintain --yes learned-aliases learned-boosts` all keep the trailing token as a positional argument. Unknown or mistyped flags are an error: the CLI exits non-zero with a one-line message like `Unknown flag --readonly for "search"; see --help` before the command runs, so a typo never silently falls through to the default (writing) mode.
 
 `--max` values are validated the same way before any search runs: only a positive integer is accepted, so `search "export decision" --max abc` (and `--max 0`, `--max -3`, `--max 2.5`, `--max 1e3`) exits non-zero with `--max must be a positive integer (got "abc"); see --help` instead of silently falling back to a default, a clamp to `1`, or a truncated count. Omitting `--max` keeps `search.defaultMaxResults` (10 by default), and a positive integer above `search.hardMaxResults` is still clamped to it (30 by default) by `adaptiveSearch`.
+
+`--plan` is a preview, exactly like `--dry-run`: it prints the plan as JSON and exits without asking for confirmation, so no qmd operation runs and no learned state is modified. Both still resolve the project scaffold before printing, so on a directory that has never been initialized `qmd … --plan` creates `.qmd-adaptive-search/config.json` and its empty local files (the same scaffold every other command creates); `maintain --plan` only reports the plan and writes nothing. `--yes` is the opposite — it skips the confirmation prompt and runs the command. For `qmd`, `--force` applies to `embed` only, where it re-embeds every chunk instead of only the chunks missing embeddings (`qmd embed -f`), and `--path <dir>` applies to `setup` only, where it sets the collection target directory (default `.`, the project root); an operation that does not read one of these flags still accepts it and ignores it. For `maintain`, `--targets <a,b>` selects the cleanup targets as a comma- or space-separated list (`learned-aliases`, `learned-boosts`, `pending-suggestions`, `all`) instead of passing them as positional arguments.
 
 Short alias:
 

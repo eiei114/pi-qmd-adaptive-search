@@ -47,6 +47,12 @@ function configureFakeQmd(root, options = {}) {
     config.qmdCommand = writeFakeQmd(root, options);
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
 }
+function configureSearchOptions(root, search) {
+    const configPath = path.join(root, '.qmd-adaptive-search', 'config.json');
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    config.search = { ...(config.search || {}), ...search };
+    fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
+}
 function writeLearnedAliases(root, aliases) {
     const p = path.join(root, '.qmd-adaptive-search', 'local', 'learned-aliases.json');
     fs.writeFileSync(p, JSON.stringify({ aliases }, null, 2), 'utf8');
@@ -489,5 +495,99 @@ test('adaptiveSearch caps oversized maxResults at the hard maximum', () => {
     const result = adaptiveSearch({ query: 'max results normalization hard cap sentinel', maxResults: 31 }, { root });
     assert.ok(result.results.length > 0, 'expected matching results for an oversized maxResults value');
     assert.equal(result.results.length, 30, 'expected results to be capped at the hard maximum of 30');
+});
+// A lone surrogate is what a code-unit cut through an astral character leaves behind.
+const loneSurrogate = /[\ud800-\udfff]/u;
+function writeLeadFixture(root, lead) {
+    fs.writeFileSync(path.join(root, 'docs', 'ProductSpec.md'), `---\nlead: ${lead}\n---\n# Product Spec\nData portability and export decisions.\n`, 'utf8');
+}
+test('fallback lead clamps on a code-point boundary instead of splitting a surrogate pair', () => {
+    const root = tempProject();
+    configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for lead clamp test' });
+    writeLeadFixture(root, `${'a'.repeat(299)}😀tail`);
+    const result = adaptiveSearch({ query: 'product decisions', maxResults: 5 }, { root });
+    const lead = result.results[0].lead;
+    assert.equal(result.results[0].path, 'docs/ProductSpec.md');
+    assert.equal(lead, 'a'.repeat(299));
+    assert.ok(lead.length <= 300);
+    assert.doesNotMatch(lead, loneSurrogate);
+});
+test('fallback lead keeps the 300-character ASCII budget and short leads untouched', () => {
+    const root = tempProject();
+    configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for lead budget test' });
+    writeLeadFixture(root, 'x'.repeat(900));
+    const long = adaptiveSearch({ query: 'product decisions', maxResults: 5 }, { root }).results[0].lead;
+    assert.equal(long, 'x'.repeat(300));
+    assert.equal(long.length, 300);
+    writeLeadFixture(root, '製品メモ 😀');
+    const short = adaptiveSearch({ query: 'product decisions', maxResults: 5 }, { root }).results[0].lead;
+    assert.equal(short, '製品メモ 😀');
+    assert.doesNotMatch(short, loneSurrogate);
+});
+test('fallback highlight clamps on a code-point boundary instead of splitting a surrogate pair', () => {
+    const root = tempProject();
+    configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for highlight clamp test' });
+    const line = `export decisions ${'b'.repeat(222)}😀tail`;
+    fs.writeFileSync(path.join(root, 'docs', 'ProductSpec.md'), `# Product Spec\n${line}\n`, 'utf8');
+    const result = adaptiveSearch({ query: 'export decisions', maxResults: 5 }, { root });
+    const target = result.results.find((item) => item.path === 'docs/ProductSpec.md');
+    const highlight = target.highlights[0];
+    assert.equal(highlight, `export decisions ${'b'.repeat(222)}`);
+    assert.equal(highlight.length, 239);
+    assert.ok(highlight.length <= 240);
+    assert.doesNotMatch(highlight, loneSurrogate);
+});
+test('fallback highlight keeps the 240-character ASCII budget', () => {
+    const root = tempProject();
+    configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for highlight budget test' });
+    fs.writeFileSync(path.join(root, 'docs', 'ProductSpec.md'), `# Product Spec\nsentinel${'y'.repeat(900)}\n`, 'utf8');
+    const result = adaptiveSearch({ query: 'sentinel', maxResults: 5 }, { root });
+    const target = result.results.find((item) => item.path === 'docs/ProductSpec.md');
+    const highlight = target.highlights[0];
+    assert.equal(highlight, `sentinel${'y'.repeat(232)}`);
+    assert.equal(highlight.length, 240);
+});
+test('fallback qmd failure warning clamps on a code-point boundary', () => {
+    const root = tempProject();
+    configureFakeQmd(root, {
+        searchStatus: 1,
+        searchStderr: `${'a'.repeat(239)}😀tail`
+    });
+    const result = adaptiveSearch({ query: 'product decisions', maxResults: 5 }, { root });
+    const warning = result.warnings.find((entry) => entry.includes('qmd search failed; fallback used:'));
+    assert.equal(warning, `qmd search failed; fallback used: ${'a'.repeat(239)}`);
+    assert.doesNotMatch(warning, loneSurrogate);
+});
+test('maxLeadChars overrides keep their budget and cut on a code-point boundary', () => {
+    const root = tempProject();
+    configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for lead override test' });
+    writeLeadFixture(root, `${'a'.repeat(118)}😀${'b'.repeat(50)}`);
+    configureSearchOptions(root, { maxLeadChars: 120 });
+    const onBoundary = adaptiveSearch({ query: 'product decisions', maxResults: 5 }, { root }).results[0].lead;
+    assert.equal(onBoundary, `${'a'.repeat(118)}😀`);
+    assert.equal(onBoundary.length, 120);
+    assert.doesNotMatch(onBoundary, loneSurrogate);
+    configureSearchOptions(root, { maxLeadChars: 119 });
+    const splitsPair = adaptiveSearch({ query: 'product decisions', maxResults: 5 }, { root }).results[0].lead;
+    assert.equal(splitsPair, 'a'.repeat(118));
+    assert.equal(splitsPair.length, 118);
+    assert.doesNotMatch(splitsPair, loneSurrogate);
+});
+test('maxHighlightChars overrides keep their budget and cut on a code-point boundary', () => {
+    const root = tempProject();
+    configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for highlight override test' });
+    fs.writeFileSync(path.join(root, 'docs', 'ProductSpec.md'), `# Product Spec\n${'a'.repeat(10)}😀${'b'.repeat(30)} sentinel\n`, 'utf8');
+    configureSearchOptions(root, { maxHighlightChars: 12 });
+    const onBoundary = adaptiveSearch({ query: 'sentinel', maxResults: 5 }, { root })
+        .results.find((item) => item.path === 'docs/ProductSpec.md').highlights[0];
+    assert.equal(onBoundary, `${'a'.repeat(10)}😀`);
+    assert.equal(onBoundary.length, 12);
+    assert.doesNotMatch(onBoundary, loneSurrogate);
+    configureSearchOptions(root, { maxHighlightChars: 11 });
+    const splitsPair = adaptiveSearch({ query: 'sentinel', maxResults: 5 }, { root })
+        .results.find((item) => item.path === 'docs/ProductSpec.md').highlights[0];
+    assert.equal(splitsPair, 'a'.repeat(10));
+    assert.equal(splitsPair.length, 10);
+    assert.doesNotMatch(splitsPair, loneSurrogate);
 });
 //# sourceMappingURL=search.test.js.map

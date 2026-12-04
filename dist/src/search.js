@@ -68,12 +68,27 @@ function createIncludePredicate(config) {
 function walkFiles(root, config) {
     return walkProjectFiles(root, createIncludePredicate(config));
 }
+function clampCodePoints(text, maxChars) {
+    if (text.length <= maxChars)
+        return text;
+    // Cut on a code-point boundary: back off one unit when the budget would split a
+    // surrogate pair, so astral characters (CJK supplementary, emoji) never leave a
+    // lone surrogate in user-visible text. Mirrors summarizeWhy in
+    // search-result-format.ts, which reserves its last unit for the `…` suffix.
+    let cut = maxChars;
+    const previous = text.charCodeAt(cut - 1);
+    const next = text.charCodeAt(cut);
+    const splitsSurrogatePair = previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    if (splitsSurrogatePair)
+        cut -= 1;
+    return text.slice(0, cut);
+}
 function readLead(root, rel, maxChars) {
     try {
         const text = fs.readFileSync(path.resolve(root, rel), 'utf8');
         const lead = text.match(/^lead:\s*(.+)$/m);
         const body = text.replace(/^---[\s\S]*?---\s*/m, '').split(/\r?\n/).find((line) => line.trim() && !line.trim().startsWith('#')) || '';
-        return String((lead && lead[1]) || body).trim().slice(0, maxChars);
+        return clampCodePoints(String((lead && lead[1]) || body).trim(), maxChars);
     }
     catch {
         return '';
@@ -87,7 +102,7 @@ function highlights(root, rel, terms, maxPer, maxChars) {
         for (const line of lines) {
             const lower = line.toLowerCase();
             if (terms.some((term) => lower.includes(term)))
-                hits.push(line.trim().slice(0, maxChars));
+                hits.push(clampCodePoints(line.trim(), maxChars));
             if (hits.length >= maxPer)
                 break;
         }
@@ -254,7 +269,7 @@ function adaptiveSearch(input, options = {}) {
     if (!qmd.detected.available)
         warnings.push(installInstructions());
     else if (qmd.error)
-        warnings.push(`qmd search failed; fallback used: ${String(qmd.error).slice(0, 240)}`);
+        warnings.push(`qmd search failed; fallback used: ${clampCodePoints(String(qmd.error), 240)}`);
     const qmdCandidates = [];
     const includeFile = createIncludePredicate(config);
     for (const result of qmd.results || []) {

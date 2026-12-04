@@ -10,6 +10,7 @@ import { maintenancePlan, runMaintenance } from './maintenance.js';
 import { loadConfig } from './config.js';
 import { spawnSync } from 'node:child_process';
 import { packageVersion } from './package-version.js';
+const BOOLEAN_FLAGS = new Set(['read-only', 'force', 'reset', 'approve', 'yes', 'dry-run', 'plan', 'help']);
 function parseArgs(argv) {
     const out = { _: [] };
     for (let i = 0; i < argv.length; i += 1) {
@@ -19,10 +20,15 @@ function parseArgs(argv) {
         else {
             const eq = arg.indexOf('=');
             if (eq !== -1) {
-                out[arg.slice(2, eq)] = arg.slice(eq + 1);
+                const key = arg.slice(2, eq);
+                out[key] = BOOLEAN_FLAGS.has(key) ? true : arg.slice(eq + 1);
                 continue;
             }
             const key = arg.slice(2);
+            if (BOOLEAN_FLAGS.has(key)) {
+                out[key] = true;
+                continue;
+            }
             const next = argv[i + 1];
             if (!next || next.startsWith('--'))
                 out[key] = true;

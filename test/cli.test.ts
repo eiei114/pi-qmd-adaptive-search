@@ -55,6 +55,32 @@ test('parseArgs treats value starting with -- as next boolean flag', () => {
   assert.deepEqual(parseArgs(['--scope', '--path']), { _: [], scope: true, path: true });
 });
 
+test('parseArgs keeps positional arguments after boolean flags', () => {
+  assert.deepEqual(
+    parseArgs(['maintain', '--yes', 'learned-aliases', 'learned-boosts']),
+    { _: ['maintain', 'learned-aliases', 'learned-boosts'], yes: true }
+  );
+  assert.deepEqual(parseArgs(['configure', '--reset', 'docs']), { _: ['configure', 'docs'], reset: true });
+  assert.deepEqual(
+    parseArgs(['search', '--read-only', 'portable evidence', '--max', '3']),
+    { _: ['search', 'portable evidence'], 'read-only': true, max: '3' }
+  );
+  assert.deepEqual(parseArgs(['review', '--approve']), { _: ['review'], approve: true });
+});
+
+test('parseArgs treats boolean flags as boolean in equals form', () => {
+  assert.deepEqual(parseArgs(['--read-only=true']), { _: [], 'read-only': true });
+  assert.deepEqual(
+    parseArgs(['maintain', '--yes=true', 'learned-aliases']),
+    { _: ['maintain', 'learned-aliases'], yes: true }
+  );
+});
+
+test('parseArgs keeps value-taking flags consuming their value', () => {
+  assert.deepEqual(parseArgs(['search', '--max', '10']), { _: ['search'], max: '10' });
+  assert.deepEqual(parseArgs(['search', '--max=10']), { _: ['search'], max: '10' });
+});
+
 test('parseArgs handles MCP-style tool names as positional', () => {
   assert.deepEqual(parseArgs(['qmd_adaptive_search']), { _: ['qmd_adaptive_search'] });
   assert.deepEqual(parseArgs(['qmd_search_feedback']), { _: ['qmd_search_feedback'] });
@@ -162,6 +188,30 @@ test('CLI search --read-only returns results without creating adaptive state', (
   assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
 });
 
+test('CLI search --read-only before the query finds results', (t) => {
+  const root = tempDir('read-only-flag-first');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'Decision.md'), '# Decision\nPortable evidence compiler.\n', 'utf8');
+  const { stdout, status, stderr } = spawnCli(
+    ['search', '--read-only', 'portable evidence'],
+    { cwd: root, env: { PATH: root, Path: root } }
+  );
+  assert.equal(status, 0, stderr);
+  const payload = JSON.parse(stdout);
+  assert.equal(payload.readOnly, true);
+  assert.equal(payload.results[0].path, 'docs/Decision.md');
+  assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
+});
+
+test('CLI configure --reset before the positional preset applies that preset', (t) => {
+  const root = tempDir('cfg-reset-positional');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnCli(['init'], { cwd: root });
+  const { stdout, status, stderr } = spawnCli(['configure', '--reset', 'docs'], { cwd: root });
+  assert.equal(status, 0, stderr);
+  assert.equal(JSON.parse(stdout).preset, 'docs');
+});
 
 test('CLI help reports package.json version', () => {
   const version = packageVersion();

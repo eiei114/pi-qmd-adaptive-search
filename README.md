@@ -334,6 +334,8 @@ qmd-adaptive-search maintain [learned-aliases|learned-boosts|pending-suggestions
 
 Flags accept both `--flag value` and `--flag=value` forms: `--max 10` and `--max=10` are equivalent, and boolean flags such as `--read-only` or `--dry-run` are passed on their own. Boolean flags never take a value, so a positional argument can follow them directly: `search --read-only "portable evidence"`, `configure --reset docs`, and `maintain --yes learned-aliases learned-boosts` all keep the trailing token as a positional argument. Unknown or mistyped flags are an error: the CLI exits non-zero with a one-line message like `Unknown flag --readonly for "search"; see --help` before the command runs, so a typo never silently falls through to the default (writing) mode.
 
+`--max` values are validated the same way before any search runs: only a positive integer is accepted, so `search "export decision" --max abc` (and `--max 0`, `--max -3`, `--max 2.5`, `--max 1e3`) exits non-zero with `--max must be a positive integer (got "abc"); see --help` instead of silently falling back to a default, a clamp to `1`, or a truncated count. Omitting `--max` keeps `search.defaultMaxResults` (10 by default), and a positive integer above `search.hardMaxResults` is still clamped to it (30 by default) by `adaptiveSearch`.
+
 Short alias:
 
 ```bash

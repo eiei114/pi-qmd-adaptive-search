@@ -304,7 +304,7 @@ CLI snippet fields are capped by `.qmd-adaptive-search/config.json` `search.*` s
 | `search.maxHighlightChars` | `240` | Max characters per highlight line |
 | `search.hardMaxResults` | `30` | Hard cap on result count |
 
-Both snippet fields (and the `qmd search failed; fallback used` warning, fixed at 240 characters) cut on a code-point boundary: a character outside the Basic Multilingual Plane — a CJK supplementary ideograph, an emoji — is dropped whole instead of leaving half a surrogate pair, so the cut text can be one character shorter than the budget. Returned snippets are never persisted. See [Privacy model](#privacy-model).
+Both snippet fields (and the `qmd search failed; fallback used` warning, fixed at 240 characters) cut on a code-point boundary: a character outside the Basic Multilingual Plane — a CJK supplementary ideograph, an emoji — is dropped whole instead of leaving half a surrogate pair, so the cut text can be one character shorter than the budget. Both are read from the first 20,000 characters of the file, the same window fallback content scoring uses, so a `lead:` line or a matching line deeper in a large file is not reported. Returned snippets are never persisted. See [Privacy model](#privacy-model).
 
 ### Background job summary vs status tool
 

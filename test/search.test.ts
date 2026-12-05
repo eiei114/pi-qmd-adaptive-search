@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { adaptiveSearch, recordFeedback, reviewSuggestions, approveSuggestions, adaptiveStatus, initProject, installInstructions, qmdOperationPlan, runQmdOperation } from '../src/index.js';
 import { detectQmd, parseQmdSearchOutput } from '../src/qmd.js';
-import { walkFiles } from '../src/fs-utils.js';
+import { walkFiles, CONTENT_SAMPLE_CHARS } from '../src/fs-utils.js';
 
 function tempProject() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qmd-adaptive-'));
@@ -713,4 +713,64 @@ test('maxHighlightChars overrides keep their budget and cut on a code-point boun
   assert.equal(splitsPair, 'a'.repeat(10));
   assert.equal(splitsPair.length, 10);
   assert.doesNotMatch(splitsPair, loneSurrogate);
+});
+
+// The lead and highlight reads share the CONTENT_SAMPLE_CHARS window that content
+// scoring uses, so a fixture past that window is what pins the bound.
+const largeNoteFiller = 'Generic filler line without the searched keywords.\n';
+
+function writeLargeNote(root, body) {
+  assert.ok(
+    body.length > CONTENT_SAMPLE_CHARS,
+    `large-note fixture must exceed the ${CONTENT_SAMPLE_CHARS}-character window`
+  );
+  fs.writeFileSync(path.join(root, 'docs', 'LargeNote.md'), body, 'utf8');
+}
+
+function largeNoteResult(root, query) {
+  const result = adaptiveSearch({ query, maxResults: 5 }, { root });
+  const target = result.results.find((item) => item.path === 'docs/LargeNote.md');
+  assert.ok(target, 'expected the large note to rank on its in-window match');
+  return target;
+}
+
+test('fallback lead still reports the front-matter lead of a file larger than the window', () => {
+  const root = tempProject();
+  configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for large-file lead test' });
+  writeLargeNote(
+    root,
+    `---\nlead: Large note product decisions.\n---\n# Large Note\nData portability and export decisions.\n${largeNoteFiller.repeat(600)}lead: tail lead below the window\n`
+  );
+
+  const target = largeNoteResult(root, 'product decisions');
+
+  assert.equal(target.lead, 'Large note product decisions.');
+});
+
+test('fallback lead ignores a lead line below the bounded window', () => {
+  const root = tempProject();
+  configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for bounded lead test' });
+  writeLargeNote(
+    root,
+    `# Large Note\nData portability and export decisions.\n${largeNoteFiller.repeat(600)}lead: tail lead below the window\n`
+  );
+
+  const target = largeNoteResult(root, 'product decisions');
+
+  assert.equal(target.lead, 'Data portability and export decisions.');
+});
+
+test('fallback highlights scan the bounded window and skip matches below it', () => {
+  const root = tempProject();
+  configureFakeQmd(root, { searchStatus: 1, searchStderr: 'skip real qmd for bounded highlight test' });
+  // Raise the per-result cap so a missing tail line is the window's doing, not maxPer's.
+  configureSearchOptions(root, { maxHighlightsPerResult: 5 });
+  writeLargeNote(
+    root,
+    `# Large Note\nsentinel line near the top of a large note.\n${largeNoteFiller.repeat(600)}sentinel line below the bounded window.\n`
+  );
+
+  const target = largeNoteResult(root, 'sentinel');
+
+  assert.deepEqual(target.highlights, ['sentinel line near the top of a large note.']);
 });

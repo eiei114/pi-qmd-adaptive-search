@@ -85,7 +85,11 @@ function clampCodePoints(text, maxChars) {
 }
 function readLead(root, rel, maxChars) {
     try {
-        const text = fs.readFileSync(path.resolve(root, rel), 'utf8');
+        // The lead is front matter or the first paragraph, so the CONTENT_SAMPLE_CHARS
+        // prefix scoring already reads covers it. Reading the whole file here undid that
+        // bound for every ranked result. A `lead:` line past the window is not reported,
+        // matching the prefix-only contract scoring has always had.
+        const text = readUtf8Prefix(path.resolve(root, rel));
         const lead = text.match(/^lead:\s*(.+)$/m);
         const body = text.replace(/^---[\s\S]*?---\s*/m, '').split(/\r?\n/).find((line) => line.trim() && !line.trim().startsWith('#')) || '';
         return clampCodePoints(String((lead && lead[1]) || body).trim(), maxChars);
@@ -96,7 +100,11 @@ function readLead(root, rel, maxChars) {
 }
 function highlights(root, rel, terms, maxPer, maxChars) {
     try {
-        const text = fs.readFileSync(path.resolve(root, rel), 'utf8');
+        // Scan the same CONTENT_SAMPLE_CHARS prefix scoring uses instead of the whole
+        // file: the line scan stops at maxPer hits, so the tail of a multi-megabyte note
+        // was read only to be skipped. A matching line past the window is not a
+        // highlight, matching the prefix-only contract scoring has always had.
+        const text = readUtf8Prefix(path.resolve(root, rel));
         const lines = text.split(/\r?\n/);
         const hits = [];
         for (const line of lines) {

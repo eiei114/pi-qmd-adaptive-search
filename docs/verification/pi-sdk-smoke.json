@@ -7,7 +7,7 @@
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.8.0"
   },
-  "platform": "linux",
+  "platform": "win32",
   "model_inference": "none; an isolated deterministic local OpenAI-compatible stream supplies tool calls to the actual Pi host, which loads and executes the real package extension",
   "unhandled_errors": 0,
   "extension_load_errors": 0,

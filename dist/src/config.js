@@ -71,7 +71,11 @@ function loadConfig(root = process.cwd(), options = {}) {
             throw new Error(`qmd-adaptive-search config not found at ${p.config}`);
         initProject(root);
     }
-    return deepMerge(DEFAULT_CONFIG, readJson(p.config, {}));
+    const raw = readJson(p.config, {});
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error(`qmd-adaptive-search config at ${p.config} is not a JSON object; fix or remove the file`);
+    }
+    return deepMerge(DEFAULT_CONFIG, raw);
 }
 function applyPreset(root, presetName, options = {}) {
     const preset = PRESETS[presetName];

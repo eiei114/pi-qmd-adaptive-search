@@ -70,3 +70,56 @@ test('applyPreset reset restores customized unspecified values to defaults', () 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('loadConfig throws on invalid JSON and leaves the corrupt file byte-identical', () => {
+  const root = tempProject();
+  try {
+    fs.writeFileSync(configPath(root), '{ "search": { "defaultMaxResults": ', 'utf8');
+    const beforeBytes = fs.readFileSync(configPath(root));
+
+    assert.throws(() => loadConfig(root), SyntaxError);
+
+    assert.deepEqual(fs.readFileSync(configPath(root)), beforeBytes);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('loadConfig refuses valid JSON that is not an object, naming the file and keeping its bytes', () => {
+  const root = tempProject();
+  try {
+    for (const content of ['[]', '"text"', 'null', '42']) {
+      fs.writeFileSync(configPath(root), content, 'utf8');
+      const beforeBytes = fs.readFileSync(configPath(root));
+
+      assert.throws(
+        () => loadConfig(root),
+        (error: unknown) =>
+          error instanceof Error &&
+          error.message.includes('is not a JSON object') &&
+          error.message.includes(configPath(root)),
+        `expected refusal for config content ${content}`
+      );
+
+      assert.deepEqual(fs.readFileSync(configPath(root)), beforeBytes);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('loadConfig with autoInit: false names the missing config path', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qmd-config-'));
+  try {
+    assert.throws(
+      () => loadConfig(root, { autoInit: false }),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message.includes('config not found at') &&
+        error.message.includes(configPath(root))
+    );
+    assert.equal(fs.existsSync(configPath(root)), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

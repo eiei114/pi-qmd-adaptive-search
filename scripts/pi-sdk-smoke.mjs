@@ -141,8 +141,8 @@ function runRpcProcess({ mode, prompt }) {
   providerState.requests = [];
   return new Promise((resolve) => {
     // Pi SDK 1.7.0 removed install telemetry (`/api/report-install`, the
-    // `enableInstallTelemetry` setting and `PI_TELEMETRY`), so the child
-    // environments no longer export a telemetry opt-out.
+    // `enableInstallTelemetry` setting and `PI_TELEMETRY`) and 1.8.0 still
+    // reads no telemetry opt-out, so the child environments export none.
     const env = {
       ...process.env,
       PATH: isolatedPath(),

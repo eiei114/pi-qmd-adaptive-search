@@ -71,13 +71,21 @@ test('applyPreset reset restores customized unspecified values to defaults', () 
   }
 });
 
-test('loadConfig throws on invalid JSON and leaves the corrupt file byte-identical', () => {
+test('loadConfig names the file on invalid JSON and leaves the corrupt file byte-identical', () => {
   const root = tempProject();
   try {
     fs.writeFileSync(configPath(root), '{ "search": { "defaultMaxResults": ', 'utf8');
     const beforeBytes = fs.readFileSync(configPath(root));
 
-    assert.throws(() => loadConfig(root), SyntaxError);
+    assert.throws(
+      () => loadConfig(root),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message.includes('is not valid JSON') &&
+        error.message.includes(configPath(root)) &&
+        error.cause instanceof SyntaxError,
+      'invalid JSON should fail loudly and name the config path'
+    );
 
     assert.deepEqual(fs.readFileSync(configPath(root)), beforeBytes);
   } finally {

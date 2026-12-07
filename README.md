@@ -523,6 +523,21 @@ qmd-adaptive-search qmd embed --dry-run
 
 ## Troubleshooting
 
+### `qmd-adaptive-search config at <path> is not valid JSON`
+
+`.qmd-adaptive-search/config.json` could not be loaded: the file is not valid JSON, for example because an editor or a bad merge truncated it. The command stops instead of running on defaults, and the file is never rewritten, so your presets and privacy settings stay on disk for you to repair.
+
+Fix the file by hand, or delete it and let the next command scaffold a fresh default config:
+
+```bash
+rm .qmd-adaptive-search/config.json
+qmd-adaptive-search status
+```
+
+### `qmd-adaptive-search config at <path> is not a JSON object`
+
+The file parses, but it is not an object (`[]`, `"text"`, `null`, `42`), so it cannot be merged into the defaults. The same repair applies: fix the file, or delete it and let the next command re-scaffold it. Neither failure replaces your settings with defaults.
+
 ### `qmd was not found`
 
 This is not fatal. The command used fallback search.

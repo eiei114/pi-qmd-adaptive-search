@@ -56,9 +56,7 @@ test('backgroundJobStatusSummary counts duplicate older jobs once', () => {
 });
 
 test('overlapping jobs stay unique when the oldest finishes first', (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qmd-job-state-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const readPersistedState = () => JSON.parse(fs.readFileSync(paths(root).jobState, 'utf8'));
+  const { root, readPersistedState } = makeJobStateRoot(t);
   const oldest = startBackgroundJob(root, { type: 'qmd-search' });
   const middle = startBackgroundJob(root, { type: 'qmd-update' });
   const newest = startBackgroundJob(root, { type: 'qmd-embed' });

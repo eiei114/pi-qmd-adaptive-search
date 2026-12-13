@@ -135,15 +135,66 @@ function runQmdOperation(operation, options = {}, runtime = {}) {
     });
     return { ok: true, plan, status: result.status, stdout: result.stdout || '', stderr: result.stderr || '' };
 }
+const OPERATION_STAGES = [
+    { operation: 'setup', jobField: 'lastSetupJob', notRecordedReason: 'no confirmed qmd collection setup has been recorded' },
+    { operation: 'update', jobField: 'lastUpdateJob', notRecordedReason: 'no confirmed qmd index update has been recorded' },
+    { operation: 'embed', jobField: 'lastEmbedJob', notRecordedReason: 'no confirmed qmd embedding run has been recorded' }
+];
+// Only these statuses mean a stage was actually done. `finishBackgroundJob`
+// writes failed and running jobs into the same `last*Job` fields, so the mere
+// presence of a job cannot decide the next operation.
+const RECORDED_JOB_STATUSES = new Set(['completed', 'skipped']);
+const FAILED_REASON_DETAIL_MAX_CHARS = 200;
+function clampCodePoints(text, maxChars) {
+    if (text.length <= maxChars)
+        return text;
+    // Cut on a code-point boundary: back off one unit when the budget would split a
+    // surrogate pair, so a truncated reason never ends with a lone surrogate. Mirrors
+    // summarizeWhy in search-result-format.ts.
+    let cut = maxChars;
+    const previous = text.charCodeAt(cut - 1);
+    const next = text.charCodeAt(cut);
+    const splitsSurrogatePair = previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    if (splitsSurrogatePair)
+        cut -= 1;
+    return text.slice(0, cut);
+}
+// The failed job already carries a multi-line `recoveryHint` in status output, so
+// the reason keeps the error (or the hint when qmd printed nothing) on one line.
+function failedJobDetail(job) {
+    const detail = job.error || job.recoveryHint || 'qmd exited with a non-zero status';
+    return clampCodePoints(String(detail).replace(/\s+/g, ' ').trim(), FAILED_REASON_DETAIL_MAX_CHARS);
+}
+function stageOperation(stage, job) {
+    const command = `qmd-adaptive-search qmd ${stage.operation} --dry-run`;
+    if (!job)
+        return { operation: stage.operation, reason: stage.notRecordedReason, command };
+    if (job.status === 'failed') {
+        return {
+            operation: stage.operation,
+            reason: `the last qmd ${stage.operation} job failed; retry it before moving to the next stage: ${failedJobDetail(job)}`,
+            command
+        };
+    }
+    if (job.status === 'running') {
+        return {
+            operation: stage.operation,
+            reason: `a qmd ${stage.operation} job is still recorded as running; let it finish or clear stale job state before moving to the next stage`,
+            command: 'qmd-adaptive-search status'
+        };
+    }
+    if (!RECORDED_JOB_STATUSES.has(job.status))
+        return { operation: stage.operation, reason: stage.notRecordedReason, command };
+    return null;
+}
 function nextQmdOperation(root, config, qmd, jobState) {
     if (!qmd.available)
         return { operation: 'install-qmd', reason: 'qmd is not available', command: 'qmd-adaptive-search install-qmd' };
-    if (!jobState.lastSetupJob)
-        return { operation: 'setup', reason: 'no confirmed qmd collection setup has been recorded', command: 'qmd-adaptive-search qmd setup --dry-run' };
-    if (!jobState.lastUpdateJob)
-        return { operation: 'update', reason: 'no confirmed qmd index update has been recorded', command: 'qmd-adaptive-search qmd update --dry-run' };
-    if (!jobState.lastEmbedJob)
-        return { operation: 'embed', reason: 'no confirmed qmd embedding run has been recorded', command: 'qmd-adaptive-search qmd embed --dry-run' };
+    for (const stage of OPERATION_STAGES) {
+        const next = stageOperation(stage, jobState[stage.jobField]);
+        if (next)
+            return next;
+    }
     return null;
 }
 export { qmdOperationPlan, runQmdOperation, nextQmdOperation };

@@ -127,9 +127,10 @@ declare function runQmdOperation(operation: any, options?: any, runtime?: any): 
     stdout: any;
     stderr: any;
 };
-declare function nextQmdOperation(root: any, config: any, qmd: any, jobState: any): {
+type StageOperation = {
     operation: string;
     reason: string;
     command: string;
 };
+declare function nextQmdOperation(root: any, config: any, qmd: any, jobState: any): StageOperation;
 export { qmdOperationPlan, runQmdOperation, nextQmdOperation };

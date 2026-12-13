@@ -225,6 +225,8 @@ qmd-adaptive-search qmd embed --yes
 
 `setup` creates or updates a qmd collection for the current project path, `update` re-indexes qmd collections, and `embed` generates missing vector embeddings. Failures return a human-readable error plus the next safe command.
 
+`qmdNextOperation` in `status` recommends retrying a failed stage instead of moving past it: the reason names the failed stage and repeats that job's error (or recovery hint) on one line, and it stays on a stage whose job is still recorded as running. It returns `null` only once `setup`, `update` and `embed` are all recorded as done, and `install-qmd` outranks every stage while qmd is unavailable.
+
 ### Background jobs
 
 The current MVP does not start long-running collection setup, collection update, embedding, watcher, idle, process, or subagent jobs. It does record each synchronous qmd search/query attempt in `.qmd-adaptive-search/local/job-state.json`, including the last job, pending/running jobs, failures, qmd command metadata, result counts, and recovery hints.

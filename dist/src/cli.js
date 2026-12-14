@@ -11,11 +11,6 @@ import { loadConfig } from './config.js';
 import { spawnSync } from 'node:child_process';
 import { packageVersion } from './package-version.js';
 const BOOLEAN_FLAGS = new Set(['read-only', 'force', 'reset', 'approve', 'yes', 'dry-run', 'plan', 'help']);
-function missingValueError(flag, command) {
-    return new Error(command
-        ? `--${flag} requires a value for "${command}"; see --help`
-        : `--${flag} requires a value; see --help`);
-}
 function parseArgs(argv) {
     const out = { _: [] };
     for (let i = 0; i < argv.length; i += 1) {
@@ -26,14 +21,7 @@ function parseArgs(argv) {
             const eq = arg.indexOf('=');
             if (eq !== -1) {
                 const key = arg.slice(2, eq);
-                if (BOOLEAN_FLAGS.has(key)) {
-                    out[key] = true;
-                    continue;
-                }
-                const value = arg.slice(eq + 1);
-                if (value === '' && VALUE_FLAGS.has(key))
-                    throw missingValueError(key, out._[0]);
-                out[key] = value;
+                out[key] = BOOLEAN_FLAGS.has(key) ? true : arg.slice(eq + 1);
                 continue;
             }
             const key = arg.slice(2);
@@ -42,9 +30,6 @@ function parseArgs(argv) {
                 continue;
             }
             const next = argv[i + 1];
-            if (VALUE_FLAGS.has(key) && (next === undefined || next.startsWith('--'))) {
-                throw missingValueError(key, out._[0]);
-            }
             if (!next || next.startsWith('--'))
                 out[key] = true;
             else {
@@ -67,11 +52,6 @@ const COMMAND_FLAGS = {
     qmd: ['dry-run', 'yes', 'plan', 'force', 'path'],
     maintain: ['targets', 'dry-run', 'yes', 'plan']
 };
-// Every command flag that is not boolean takes a value, so a new flag only has to be
-// listed in COMMAND_FLAGS (or BOOLEAN_FLAGS) to be parsed correctly.
-const VALUE_FLAGS = new Set(Object.values(COMMAND_FLAGS)
-    .flat()
-    .filter((flag) => !BOOLEAN_FLAGS.has(flag)));
 const COMMAND_ALIASES = {
     qmd_adaptive_search: 'search',
     qmd_search_feedback: 'feedback',

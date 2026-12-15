@@ -50,9 +50,13 @@ test('parseArgs handles trailing boolean after key-value', () => {
   assert.deepEqual(parseArgs(['--mode', 'auto', '--dry-run']), { _: [], mode: 'auto', 'dry-run': true });
 });
 
-test('parseArgs treats value starting with -- as next boolean flag', () => {
-  // When next arg starts with --, the current flag is treated as boolean
-  assert.deepEqual(parseArgs(['--scope', '--path']), { _: [], scope: true, path: true });
+test('parseArgs rejects a value-taking flag followed by another flag', () => {
+  // --scope takes a value, so a following --flag is a missing value rather than a boolean
+  assert.throws(() => parseArgs(['--scope', '--path']), {
+    message: '--scope requires a value; see --help'
+  });
+  // Flags no command declares keep the old boolean reading; validateFlags rejects the name.
+  assert.deepEqual(parseArgs(['--readonly', '--dryrun']), { _: [], readonly: true, dryrun: true });
 });
 
 test('parseArgs keeps positional arguments after boolean flags', () => {
@@ -260,15 +264,15 @@ function searchMaxFixture(t, prefix: string, fileCount = 2) {
   return root;
 }
 
-for (const [label, maxArgs, got] of [
-  ['non-numeric', ['--max', 'abc'], '"abc"'],
-  ['non-numeric equals form', ['--max=abc'], '"abc"'],
-  ['zero', ['--max', '0'], '"0"'],
-  ['negative', ['--max', '-3'], '"-3"'],
-  ['fractional', ['--max', '2.5'], '"2.5"'],
-  ['exponent form', ['--max', '1e3'], '"1e3"'],
-  ['empty equals form', ['--max='], '""'],
-  ['valueless', ['--max'], 'no value']
+for (const [label, maxArgs, expected] of [
+  ['non-numeric', ['--max', 'abc'], '--max must be a positive integer (got "abc"); see --help'],
+  ['non-numeric equals form', ['--max=abc'], '--max must be a positive integer (got "abc"); see --help'],
+  ['zero', ['--max', '0'], '--max must be a positive integer (got "0"); see --help'],
+  ['negative', ['--max', '-3'], '--max must be a positive integer (got "-3"); see --help'],
+  ['fractional', ['--max', '2.5'], '--max must be a positive integer (got "2.5"); see --help'],
+  ['exponent form', ['--max', '1e3'], '--max must be a positive integer (got "1e3"); see --help'],
+  ['empty equals form', ['--max='], '--max requires a value for "search"; see --help'],
+  ['valueless', ['--max'], '--max requires a value for "search"; see --help']
 ] as const) {
   test(`CLI search rejects a ${label} --max without running a search`, (t) => {
     const root = searchMaxFixture(t, 'max-invalid');
@@ -279,7 +283,7 @@ for (const [label, maxArgs, got] of [
     );
 
     assert.equal(status, 1);
-    assert.equal(stderr, `--max must be a positive integer (got ${got}); see --help`);
+    assert.equal(stderr, expected);
     assert.equal(stdout, '');
     assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
   });
@@ -373,10 +377,10 @@ test('CLI feedback without --selected exits with code 1', () => {
   assert.match(stderr, /--selected is required/);
 });
 
-for (const [label, selectionArgs] of [
-  ['valueless', ['--selected']],
-  ['empty', ['--selected', '']],
-  ['delimiter-only', ['--selected', ' , ,  ']]
+for (const [label, selectionArgs, expected] of [
+  ['valueless', ['--selected'], /--selected requires a value for "feedback"; see --help/],
+  ['empty', ['--selected', ''], /--selected is required; pass at least one path/],
+  ['delimiter-only', ['--selected', ' , ,  '], /--selected is required; pass at least one path/]
 ] as const) {
   test(`CLI rejects ${label} --selected without recording feedback`, (t) => {
     const root = tempDir('feedback-invalid');
@@ -388,7 +392,7 @@ for (const [label, selectionArgs] of [
     );
 
     assert.equal(status, 1);
-    assert.match(stderr, /--selected is required; pass at least one path/);
+    assert.match(stderr, expected);
     assert.equal(stdout, '');
     assert.deepEqual(fs.readdirSync(root), []);
   });
@@ -416,7 +420,6 @@ for (const selectionArgs of [
 }
 
 for (const [label, ratingArgs] of [
-  ['valueless', ['--rating']],
   ['empty', ['--rating', '']],
   ['whitespace-only', ['--rating', '   ']],
   ['unsupported', ['--rating', 'great']],
@@ -494,10 +497,6 @@ test('CLI qmd_search_feedback rejects an unsupported --rating through the alias'
   assert.match(stderr, /--rating must be good or bad/);
   assert.equal(stdout, '');
   assert.deepEqual(fs.readdirSync(root), []);
-});
-
-test('parseArgs treats a bare --rating as a boolean flag', () => {
-  assert.deepEqual(parseArgs(['feedback', '--rating']), { _: ['feedback'], rating: true });
 });
 
 test('feedbackRating rejects blank, boolean and unsupported values and keeps good/bad', () => {
@@ -1037,3 +1036,103 @@ for (const argv of [['--help'], ['search', 'portable evidence', '--help']] as co
     assert.equal(fs.existsSync(path.join(root, '.qmd-adaptive-search')), false);
   });
 }
+
+/* ── value-taking flags with no value ─────────────────────────────────── */
+
+for (const [command, flag] of [
+  ['search', 'query'],
+  ['search', 'mode'],
+  ['search', 'scope'],
+  ['search', 'max'],
+  ['feedback', 'selected'],
+  ['feedback', 'rating'],
+  ['configure', 'preset'],
+  ['install-qmd', 'manager'],
+  ['maintain', 'targets'],
+  ['qmd', 'path']
+] as const) {
+  const expected = `--${flag} requires a value for "${command}"; see --help`;
+
+  test(`parseArgs rejects a valueless --${flag} for ${command}`, () => {
+    for (const argv of [
+      [command, `--${flag}`],
+      [command, `--${flag}`, '--dry-run'],
+      [command, `--${flag}=`]
+    ]) {
+      assert.throws(() => parseArgs(argv), { message: expected }, argv.join(' '));
+    }
+  });
+
+  test(`CLI ${command} rejects a valueless --${flag} before touching project state`, (t) => {
+    const root = tempDir('valueless-flag');
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    for (const flagArgs of [[`--${flag}`], [`--${flag}=`]]) {
+      const { stdout, stderr, status } = spawnCli([command, ...flagArgs], {
+        cwd: root,
+        env: { PATH: root, Path: root }
+      });
+      assert.equal(status, 1, flagArgs[0]);
+      assert.equal(stderr, expected);
+      assert.equal(stdout, '');
+    }
+    assert.deepEqual(fs.readdirSync(root), []);
+  });
+}
+
+test('parseArgs reports a valueless flag without a command when none was given', () => {
+  assert.throws(() => parseArgs(['--query']), { message: '--query requires a value; see --help' });
+  assert.throws(() => parseArgs(['--max=']), { message: '--max requires a value; see --help' });
+});
+
+test('runCli rejects a valueless --query before searching', async (t) => {
+  // Register the cwd restore before the fixture cleanup: node:test runs `after` hooks in
+  // registration order, and Windows refuses to remove a directory this process is still in.
+  const previousCwd = process.cwd();
+  t.after(() => process.chdir(previousCwd));
+  const root = tempDir('valueless-query');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  process.chdir(root);
+
+  await assert.rejects(
+    runCli(['search', 'portable evidence', '--query']),
+    (error: Error) => {
+      assert.equal(error.message, '--query requires a value for "search"; see --help');
+      return true;
+    }
+  );
+  assert.deepEqual(fs.readdirSync(root), []);
+});
+
+test('parseArgs keeps boolean flags boolean when no value follows', () => {
+  assert.deepEqual(parseArgs(['qmd', 'embed', '--dry-run', '--force']), {
+    _: ['qmd', 'embed'],
+    'dry-run': true,
+    force: true
+  });
+  assert.deepEqual(parseArgs(['init', '--force']), { _: ['init'], force: true });
+  assert.deepEqual(parseArgs(['maintain', '--dry-run', 'learned-aliases']), {
+    _: ['maintain', 'learned-aliases'],
+    'dry-run': true
+  });
+  assert.deepEqual(parseArgs(['configure', '--dry-run=true']), { _: ['configure'], 'dry-run': true });
+});
+
+test('parseArgs keeps positionals and the --flag=value form for value-taking flags', () => {
+  assert.deepEqual(parseArgs(['search', 'portable evidence', '--max', '5']), {
+    _: ['search', 'portable evidence'],
+    max: '5'
+  });
+  assert.deepEqual(parseArgs(['maintain', '--targets', 'learned-aliases', 'learned-boosts']), {
+    _: ['maintain', 'learned-boosts'],
+    targets: 'learned-aliases'
+  });
+  assert.deepEqual(parseArgs(['search', '--query=portable evidence']), {
+    _: ['search'],
+    query: 'portable evidence'
+  });
+  assert.deepEqual(parseArgs(['maintain', '--targets=learned-aliases']), {
+    _: ['maintain'],
+    targets: 'learned-aliases'
+  });
+});

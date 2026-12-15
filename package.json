@@ -38,7 +38,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "ci": "npm run check && npm run version:check",
+    "ci": "npm run check && npm run version:check && npm run publish:guard",
+    "publish:guard": "node scripts/check-no-npm-token.mjs",
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test dist/test/*.test.js scripts/pi-sdk-smoke-contract.test.mjs tests/release-trigger-contract.test.mjs",
     "smoke": "npm run build && node bin/qmd-adaptive-search.js --help",

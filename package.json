@@ -59,9 +59,9 @@
     "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "1.8.0",
-    "@types/node": "^26.6.11",
-    "typebox": "1.4.8",
-    "typescript": "^7.0.2"
+    "@types/node": "^26.6.12",
+    "typebox": "1.4.10",
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
